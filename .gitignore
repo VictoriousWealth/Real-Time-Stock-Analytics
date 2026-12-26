@@ -1,3 +1,38 @@
+# Byte-compiled / cache
 __pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual environment
+venv/
 .venv/
+ENV/
+env/
+env.bak/
+
+# Jupyter / IPython
+.ipynb_checkpoints/
+
+# Mac stuff
+.DS_Store
+
+# Logs
+*.log
+
+# Coverage / test
+htmlcov/
+.coverage
+.pytest_cache/
+
+# Build / packaging
+*.egg-info/
+dist/
+build/
+
+# VSCode / IDEs
+.vscode/
+.idea/
+
+# Local secrets
 .env
