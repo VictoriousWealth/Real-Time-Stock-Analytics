@@ -1,4 +1,12 @@
-This document outlines the architecture and functionality of the `Real-Time-Stock-Analytics` codebase.
+# Real-Time Stock Analytics
+
+[Stock dashboard](https://real-time-stock-analytics.nick-efe-oni.dev/) |
+[Compare tickers](https://real-time-stock-analytics.nick-efe-oni.dev/compare)
+
+Use Python 3.12, `pip install -r requirements.txt`, then `python -m unittest`.
+Serve with `gunicorn --bind 0.0.0.0:$PORT app:server`. Check `/healthz` for
+process readiness, then verify both charts separately. If the market feed
+is unavailable the dashboard reports the gap rather than inventing prices.
 
 ## Project Overview
 

@@ -5,13 +5,41 @@ import plotly.express as px
 from dash import Dash, dcc, html, Input, Output
 import urllib.parse
 import feedparser
+import requests
 
-from single_view import layout as single_layout
+from single_view import TICKERS, layout as single_layout
 from comparison_view import layout as comparison_layout
 
 # --- Setup ---
 app = Dash(__name__, suppress_callback_exceptions=True)
 app.title = "Mini Bloomberg"
+server = app.server
+
+
+@server.get("/healthz")
+def health():
+    return {"status": "ok"}
+
+
+def history(tk):
+    try:
+        frame = tk.history(period="1mo", interval="1d", timeout=5)
+        if not frame.empty and {"Close", "Volume"} <= set(frame.columns):
+            return frame
+    except Exception:
+        server.logger.warning("Market history unavailable for %s", tk.ticker)
+    return None
+
+
+def fundamentals(tk):
+    try:
+        return tk.info or {}
+    except Exception:
+        return {}
+
+
+def unavailable(ticker):
+    return {"data": [], "layout": {"title": {"text": f"Market data unavailable for {ticker}. Try again later."}}}
 
 # --- App Shell ---
 app.layout = html.Div([
@@ -42,9 +70,10 @@ def get_headlines_yfinance(tk, limit=5):
         items = tk.news or []
         out = []
         for it in items[:limit]:
-            title = it.get("title")
-            link = it.get("link")
-            if title and link:
+            content = it.get("content") or it
+            title = content.get("title")
+            link = content.get("link") or (content.get("canonicalUrl") or {}).get("url")
+            if title and link and link.startswith("https://"):
                 out.append((title, link))
         return out
     except Exception:
@@ -59,12 +88,14 @@ def get_headlines_google_rss(ticker, limit=5):
         + "&hl=en-GB&gl=GB&ceid=GB:en"
     )
     try:
-        feed = feedparser.parse(url)
+        response = requests.get(url, timeout=4)
+        response.raise_for_status()
+        feed = feedparser.parse(response.content)
         out = []
         for entry in feed.entries[:limit]:
             title = getattr(entry, "title", None)
             link = getattr(entry, "link", None)
-            if title and link:
+            if title and link and link.startswith("https://"):
                 out.append((title, link))
         return out
     except Exception:
@@ -79,8 +110,12 @@ def get_headlines_google_rss(ticker, limit=5):
     Input("ticker", "value")
 )
 def update_single(ticker):
+    if ticker not in TICKERS:
+        return {}, {}, "Choose a supported ticker.", ""
     tk = yf.Ticker(ticker)
-    hist = tk.history(period="1mo", interval="1d")
+    hist = history(tk)
+    if hist is None:
+        return unavailable(ticker), unavailable(ticker), "No data available.", ""
 
     # Price chart
     fig_price = px.line(
@@ -95,7 +130,7 @@ def update_single(ticker):
     )
 
     # Fundamentals (defensive: some tickers miss fields)
-    info = tk.info
+    info = fundamentals(tk)
     net_income, revenue = None, None
     try:
         net_income = tk.financials.loc["Net Income"].iloc[0]
@@ -126,9 +161,13 @@ def update_single(ticker):
      Input("ticker2", "value")]
 )
 def update_compare(t1, t2):
+    if t1 not in TICKERS or t2 not in TICKERS or t1 == t2:
+        return {}, "Choose two different tickers."
     t1_data, t2_data = yf.Ticker(t1), yf.Ticker(t2)
-    hist1 = t1_data.history(period="1mo", interval="1d")
-    hist2 = t2_data.history(period="1mo", interval="1d")
+    hist1 = history(t1_data)
+    hist2 = history(t2_data)
+    if hist1 is None or hist2 is None:
+        return unavailable(t1 if hist1 is None else t2), "Comparison requires both price histories."
 
     # Align on date index just in case
     df = pd.DataFrame({t1: hist1["Close"], t2: hist2["Close"]})
@@ -140,7 +179,7 @@ def update_compare(t1, t2):
     )
 
     def stats_block(tk, ticker):
-        info = tk.info
+        info = fundamentals(tk)
         return html.Div([
             html.H4(ticker),
             html.Ul([
@@ -158,5 +197,5 @@ def update_compare(t1, t2):
 
 # --- Run ---
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run()
 
