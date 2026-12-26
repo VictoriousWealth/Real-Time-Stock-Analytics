@@ -22,12 +22,13 @@ def health():
 
 
 def history(tk):
-    try:
-        frame = tk.history(period="1mo", interval="1d", timeout=5)
-        if not frame.empty and {"Close", "Volume"} <= set(frame.columns):
-            return frame
-    except Exception:
-        server.logger.warning("Market history unavailable for %s", tk.ticker)
+    for _ in range(2):
+        try:
+            frame = tk.history(period="1mo", interval="1d", timeout=4)
+            if not frame.empty and {"Close", "Volume"} <= set(frame.columns):
+                return frame
+        except Exception:
+            server.logger.warning("Market history unavailable for %s", tk.ticker)
     return None
 
 

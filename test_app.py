@@ -7,6 +7,13 @@ import app
 
 
 class DashboardTests(unittest.TestCase):
+    @patch("app.yf.Ticker")
+    def test_transient_empty_history(self, ticker):
+        frame = pd.DataFrame({"Close": [12], "Volume": [40]})
+        ticker.history.side_effect = [pd.DataFrame(), frame]
+        self.assertIs(app.history(ticker), frame)
+        self.assertEqual(ticker.history.call_count, 2)
+
     def test_readiness(self):
         self.assertEqual(app.server.test_client().get("/healthz").json, {"status": "ok"})
 
